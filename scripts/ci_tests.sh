@@ -30,6 +30,11 @@ export_oci_credentials() {
     echo "$OCI_PRIVATE_KEY" | sed 's/%/\r\n/g' > $private_key_file_name
     export TF_VAR_private_key_path=$(pwd)/${private_key_file_name}
   fi
+  # examples/add-region-config needs the home region as well. CI only has one
+  # region, which is then both the home region and the added one.
+  if [ -n "${TF_VAR_region:-}" ]; then
+    export TF_VAR_home_region=${TF_VAR_home_region:-$TF_VAR_region}
+  fi
 }
 
 cleanup_oci_credentials() {

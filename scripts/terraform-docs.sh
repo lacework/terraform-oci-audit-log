@@ -1,5 +1,10 @@
+#!/bin/bash
+#
+# Name::        terraform-docs.sh
+# Description:: Generates the docs of the root module and of every submodule.
+#
+set -eou pipefail
 
-# Generates the docs of the root module and of every submodule.
 readonly module_dirs=(. modules/region)
 
 if which terraform-docs >/dev/null; then
