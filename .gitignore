@@ -44,3 +44,6 @@ override.tf.json
 
 /.idea/
 .DS_Store
+
+# Private keys, including the one ci_tests.sh writes
+*.pem
