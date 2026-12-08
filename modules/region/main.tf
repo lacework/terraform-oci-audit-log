@@ -117,6 +117,35 @@ resource "oci_events_rule" "object_created" {
   }
 }
 
+# Empties the bucket when the module is destroyed. OCI refuses to delete a
+# bucket that holds objects, and the connector keeps it full. The connector
+# depends on this resource, so on destroy the order is connector, this, bucket.
+# It needs the OCI CLI, configured for the tenancy (`OCI_CLI_PROFILE` picks a
+# profile). Without it, deleting the bucket fails and the printed command
+# empties it by hand; `terraform destroy` then finishes on the next run.
+resource "terraform_data" "empty_bucket" {
+  input = {
+    region    = local.region_name
+    namespace = data.oci_objectstorage_namespace.this.namespace
+    bucket    = oci_objectstorage_bucket.audit.name
+  }
+
+  provisioner "local-exec" {
+    when    = destroy
+    command = <<-EOT
+      recipe="oci os object bulk-delete --force --region ${self.output.region} --namespace-name ${self.output.namespace} --bucket-name ${self.output.bucket}"
+      if ! command -v oci >/dev/null 2>&1; then
+        echo "OCI CLI not found, so bucket ${self.output.bucket} was not emptied. If deleting it fails, run: $recipe" >&2
+        exit 0
+      fi
+      $recipe || echo "Emptying bucket ${self.output.bucket} failed. If deleting it fails, run: $recipe" >&2
+      exit 0
+    EOT
+  }
+
+  depends_on = [oci_objectstorage_bucket.audit]
+}
+
 # Copies the audit log of the whole tenancy (every compartment, this region)
 # into the bucket as gzip files.
 resource "oci_sch_service_connector" "audit" {
@@ -143,6 +172,7 @@ resource "oci_sch_service_connector" "audit" {
     batch_rollover_time_in_ms  = local.batch_rollover_time_ms
   }
 
-  # The rule must exist before the first file lands, or its notification is lost.
-  depends_on = [oci_events_rule.object_created]
+  # The rule must exist before the first file lands, or its notification is
+  # lost. empty_bucket must be destroyed after the connector, so it depends on it.
+  depends_on = [oci_events_rule.object_created, terraform_data.empty_bucket]
 }

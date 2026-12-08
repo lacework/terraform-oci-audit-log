@@ -133,6 +133,21 @@ the statements to `existing_group_id` instead, which gives them to every user of
 | `read audit-events in tenancy` | creating a connector whose source is the tenancy audit log |
 | manage buckets, objects, streams, events rules and service connectors in the audit compartment | the regional resources |
 
+## Destroying
+
+`terraform destroy` removes everything, including the compartment. OCI refuses to delete a bucket that holds
+objects, and the bucket always holds the last `object_retention_days` of audit files, so `modules/region` empties
+it with the OCI CLI before deleting it. Run the destroy where the CLI is installed and configured for the
+tenancy, such as Cloud Shell; `OCI_CLI_PROFILE` picks the profile.
+
+Without the CLI, the destroy stops at the bucket with `409-BucketNotEmpty` after deleting the connector,
+stream and events rule. Empty the bucket with the command printed next to the error and run `terraform destroy`
+again:
+
+```sh
+oci os object bulk-delete --force --region <region> --namespace-name <namespace> --bucket-name <resource_name>
+```
+
 ## Troubleshooting
 
 A new compartment or policy can take a while to reach other regions, and creating a regional resource too early
@@ -146,7 +161,7 @@ fails, run it again, or raise `wait_time`.
 
 | Name | Version |
 |------|---------|
-| <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) | >= 1.3 |
+| <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) | >= 1.4 |
 | <a name="requirement_lacework"></a> [lacework](#requirement\_lacework) | ~> 2.0 |
 | <a name="requirement_oci"></a> [oci](#requirement\_oci) | >= 5.2.0 |
 | <a name="requirement_random"></a> [random](#requirement\_random) | >= 3.0 |
@@ -159,6 +174,7 @@ fails, run it again, or raise `wait_time`.
 | <a name="provider_lacework"></a> [lacework](#provider\_lacework) | ~> 2.0 |
 | <a name="provider_oci"></a> [oci](#provider\_oci) | >= 5.2.0 |
 | <a name="provider_random"></a> [random](#provider\_random) | >= 3.0 |
+| <a name="provider_terraform"></a> [terraform](#provider\_terraform) | n/a |
 | <a name="provider_time"></a> [time](#provider\_time) | ~> 0.9 |
 
 ## Modules
@@ -176,6 +192,7 @@ fails, run it again, or raise `wait_time`.
 | [oci_identity_policy.services](https://registry.terraform.io/providers/oracle/oci/latest/docs/resources/identity_policy) | resource |
 | [oci_identity_policy.tenancy](https://registry.terraform.io/providers/oracle/oci/latest/docs/resources/identity_policy) | resource |
 | [random_id.suffix](https://registry.terraform.io/providers/hashicorp/random/latest/docs/resources/id) | resource |
+| [terraform_data.input_checks](https://registry.terraform.io/providers/hashicorp/terraform/latest/docs/resources/data) | resource |
 | [time_sleep.wait_time](https://registry.terraform.io/providers/hashicorp/time/latest/docs/resources/sleep) | resource |
 | [lacework_metric_module.lwmetrics](https://registry.terraform.io/providers/lacework/lacework/latest/docs/data-sources/metric_module) | data source |
 

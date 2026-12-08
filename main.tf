@@ -82,7 +82,11 @@ resource "oci_identity_policy" "reader" {
   description    = "Read access of Lacework FortiCNAPP to the audit-log bucket, stream and connector"
   statements     = local.reader_statements
   freeform_tags  = var.freeform_tags
+}
 
+# Checks between inputs. A variable validation cannot read another variable
+# before Terraform 1.9, so they live here; a failed check stops the plan.
+resource "terraform_data" "input_checks" {
   lifecycle {
     precondition {
       condition     = var.create_user || length(var.existing_group_id) > 0

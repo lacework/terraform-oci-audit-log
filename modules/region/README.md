@@ -13,12 +13,15 @@ bucket and announce every new file on a stream:
 Apply it once per region, after the root module, with the root module's `compartment_ocid` and `resource_name`
 outputs. See the [root README](../../README.md) and the [examples](../../examples).
 
+On destroy, the module empties the bucket with the OCI CLI before deleting it, because OCI refuses to delete a
+bucket that holds objects. See [Destroying](../../README.md#destroying) in the root README.
+
 <!-- BEGIN_TF_DOCS -->
 ## Requirements
 
 | Name | Version |
 |------|---------|
-| <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) | >= 1.3 |
+| <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) | >= 1.4 |
 | <a name="requirement_oci"></a> [oci](#requirement\_oci) | >= 5.2.0 |
 | <a name="requirement_time"></a> [time](#requirement\_time) | ~> 0.9 |
 
@@ -28,6 +31,7 @@ outputs. See the [root README](../../README.md) and the [examples](../../example
 |------|---------|
 | <a name="provider_oci"></a> [oci](#provider\_oci) | >= 5.2.0 |
 | <a name="provider_oci.home"></a> [oci.home](#provider\_oci.home) | >= 5.2.0 |
+| <a name="provider_terraform"></a> [terraform](#provider\_terraform) | n/a |
 | <a name="provider_time"></a> [time](#provider\_time) | ~> 0.9 |
 
 ## Modules
@@ -44,6 +48,7 @@ No modules.
 | [oci_objectstorage_object_lifecycle_policy.audit](https://registry.terraform.io/providers/oracle/oci/latest/docs/resources/objectstorage_object_lifecycle_policy) | resource |
 | [oci_sch_service_connector.audit](https://registry.terraform.io/providers/oracle/oci/latest/docs/resources/sch_service_connector) | resource |
 | [oci_streaming_stream.notifications](https://registry.terraform.io/providers/oracle/oci/latest/docs/resources/streaming_stream) | resource |
+| [terraform_data.empty_bucket](https://registry.terraform.io/providers/hashicorp/terraform/latest/docs/resources/data) | resource |
 | [time_sleep.policy_propagation](https://registry.terraform.io/providers/hashicorp/time/latest/docs/resources/sleep) | resource |
 | [oci_identity_regions.all](https://registry.terraform.io/providers/oracle/oci/latest/docs/data-sources/identity_regions) | data source |
 | [oci_objectstorage_namespace.this](https://registry.terraform.io/providers/oracle/oci/latest/docs/data-sources/objectstorage_namespace) | data source |
