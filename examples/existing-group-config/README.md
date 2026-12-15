@@ -7,6 +7,9 @@ Every user in the group gets the permissions, so use a group that holds only the
 in with. Do not reuse the group of another integration if you want each integration to keep only its own
 permissions.
 
+Without a created user the module has no key, so it does not create the Lacework FortiCNAPP integration. Create
+it with the `lacework_integration_oci_al_os` resource, as shown in the [module README](../../README.md#integration).
+
 ```hcl
 module "lacework_oci_audit_log" {
   source                = "lacework/audit-log/oci"

@@ -1,6 +1,6 @@
-# Global (IAM) part of the OCI audit-log setup: a dedicated compartment, a
-# dedicated user and group, and policies that reach nothing outside that
-# compartment. The oci provider passed to this module must point at the
+# Global part of the OCI audit-log setup: a dedicated compartment, a dedicated
+# user and group, policies that reach nothing outside that compartment, and
+# the Lacework FortiCNAPP integration. The oci provider passed to this module must point at the
 # tenancy's home region, because IAM changes are only accepted there. The
 # per-region resources are in modules/region.
 
@@ -11,6 +11,10 @@ locals {
   version_file     = "${abspath(path.module)}/VERSION"
   module_name      = "terraform-oci-audit-log"
   module_version   = fileexists(local.version_file) ? file(local.version_file) : ""
+
+  # The integration signs in with the created user's key, so without a created
+  # user there is nothing to create it with.
+  create_integration = var.create_integration && var.create_user
 
   # Region-independent. Each region's Object Storage permission (for the
   # lifecycle rule) is created by modules/region, so this module never needs
@@ -118,6 +122,56 @@ resource "time_sleep" "wait_time" {
   depends_on = [
     oci_identity_compartment.audit,
     oci_identity_policy.services,
+  ]
+}
+
+# Name of the tenancy, which the integration stores next to its OCID.
+data "oci_identity_tenancy" "this" {
+  count      = local.create_integration ? 1 : 0
+  tenancy_id = var.tenancy_id
+}
+
+# Home region of the tenancy, by name.
+data "oci_identity_region_subscriptions" "home" {
+  count      = local.create_integration ? 1 : 0
+  tenancy_id = var.tenancy_id
+
+  filter {
+    name   = "is_home_region"
+    values = [true]
+  }
+}
+
+# The Lacework FortiCNAPP integration. Creating it makes Lacework FortiCNAPP
+# sign in with the new key and look up the home region's stream by name, so it
+# waits for the IAM resources to settle and for that stream to exist.
+resource "lacework_integration_oci_al_os" "this" {
+  count          = local.create_integration ? 1 : 0
+  name           = var.integration_name
+  tenant_id      = var.tenancy_id
+  tenant_name    = data.oci_identity_tenancy.this[0].name
+  home_region    = data.oci_identity_region_subscriptions.home[0].region_subscriptions[0].region_name
+  user_ocid      = module.lacework_oci_credentials.user_ocid
+  compartment_id = local.compartment_ocid
+  resource_name  = local.resource_name
+
+  credentials {
+    fingerprint = module.lacework_oci_credentials.user_public_key_fingerprint
+    private_key = module.lacework_oci_credentials.user_private_key_pem
+  }
+
+  lifecycle {
+    # Reading the variable here is also what makes the integration wait for the stream.
+    precondition {
+      condition     = length(var.home_region_stream_ocid) > 0
+      error_message = "Set home_region_stream_ocid to the stream_ocid output of the home region's modules/region block, or set create_integration to false."
+    }
+  }
+
+  depends_on = [
+    time_sleep.wait_time,
+    oci_identity_policy.reader,
+    oci_identity_policy.tenancy,
   ]
 }
 

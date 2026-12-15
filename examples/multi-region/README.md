@@ -3,6 +3,9 @@
 Sets up audit-log collection in two regions. The root module is applied once with a provider for the
 tenancy's home region; `modules/region` is applied once per region, each with a provider for that region.
 
+The root module also creates the Lacework FortiCNAPP integration. It takes the `stream_ocid` output of the home
+region's block as `home_region_stream_ocid`, so the integration is created after that stream.
+
 All regions share one resource name, so Lacework FortiCNAPP finds a new region's stream without any change to
 the integration.
 

@@ -13,7 +13,7 @@ notification to a stream in the same region. FortiCNAPP reads the streams and do
 
 | Path | Applied | Creates |
 | --- | --- | --- |
-| `.` (root module) | once, with a provider for the home region | the shared resource name, a dedicated compartment, a dedicated group, user and API signing key, and the policies that cover every region |
+| `.` (root module) | once, with a provider for the home region | the shared resource name, a dedicated compartment, a dedicated group, user and API signing key, the policies that cover every region, and the Lacework FortiCNAPP integration |
 | `modules/region` | once per region, with a provider for that region (`oci`) and one for the home region (`oci.home`) | bucket, lifecycle rule, stream, events rule, connector, and the policy that lets the region's Object Storage run the lifecycle rule |
 
 All resources are named `lacework-oci-audit-<6-character suffix>`, the same in every region. Lacework FortiCNAPP finds
@@ -41,6 +41,9 @@ module "lacework_oci_audit_log" {
 
   tenancy_id = var.tenancy_ocid
   user_email = "security@example.com"
+
+  # us-ashburn-1 is the home region in this example.
+  home_region_stream_ocid = module.us_ashburn_1.stream_ocid
 }
 
 module "us_ashburn_1" {
@@ -74,7 +77,41 @@ The region block needs nothing from the root module's state except two values th
 region from a separate configuration, as in [add-region-config](examples/add-region-config). Do not re-apply the
 root module without its state: that creates a second compartment, user and name.
 
-## Integration values
+## Integration
+
+The root module creates the Lacework FortiCNAPP integration (`lacework_integration_oci_al_os`), named
+`integration_name`. One integration covers every region, and a tenancy can only have one.
+
+Creating the integration makes Lacework FortiCNAPP sign in with the new key and look for the home region's stream,
+so that stream must exist first. Pass the `stream_ocid` output of the home region's `modules/region` block as
+`home_region_stream_ocid`; Terraform then creates the integration after the stream.
+
+The module does not create the integration when:
+
+- `create_integration` is false.
+- `create_user` is false. The module then has no key for the integration to sign in with.
+
+In both cases, create it yourself from the values below:
+
+```hcl
+resource "lacework_integration_oci_al_os" "audit_log" {
+  name           = "OCI Audit Log"
+  tenant_id      = module.lacework_oci_audit_log.tenancy_ocid
+  tenant_name    = "my-tenancy"
+  home_region    = "us-ashburn-1"
+  user_ocid      = "ocid1.user.oc1..example"
+  compartment_id = module.lacework_oci_audit_log.compartment_ocid
+  resource_name  = module.lacework_oci_audit_log.resource_name
+
+  credentials {
+    fingerprint = "00:01:02:03:04:05:06:07:08:09:0a:0b:0c:0d:0e:0f"
+    private_key = file("oci_api_key.pem")
+  }
+
+  # The home region's stream must exist first.
+  depends_on = [module.us_ashburn_1]
+}
+```
 
 | Integration field | Output |
 | --- | --- |
@@ -84,8 +121,6 @@ root module without its state: that creates a second compartment, user and name.
 | `USER_OCID` | `user_ocid` |
 | Fingerprint | `fingerprint` |
 | Private key | `private_key` (sensitive, `terraform output -raw private_key`) |
-
-The module does not create the Lacework FortiCNAPP integration yet.
 
 ## Permissions
 
@@ -131,6 +166,7 @@ the statements to `existing_group_id` instead, which gives them to every user of
 | manage policies in the tenancy | the `inspect tenancies` policy (skip with `create_tenancy_policy = false`) |
 | manage users and groups | the user, group and API key (skip with `create_user = false`) |
 | `read audit-events in tenancy` | creating a connector whose source is the tenancy audit log |
+| `inspect tenancies` in the tenancy | reading the tenancy's name and home region for the integration (not needed when the integration is not created) |
 | manage buckets, objects, streams, events rules and service connectors in the audit compartment | the regional resources |
 
 ## Destroying
@@ -151,10 +187,14 @@ oci os object bulk-delete --force --region <region> --namespace-name <namespace>
 ## Troubleshooting
 
 A new compartment or policy can take a while to reach other regions, and creating a regional resource too early
-fails with an authorization error, for example `InsufficientServicePermissions` on the lifecycle rule. The root
+fails with an authorization error, for example `InsufficientServicePermissions` on the lifecycle rule.
+The integration is created after the same wait, for the new user, key and policies. The root
 module waits `wait_time` (90 s by default) after creating the compartment and policies, and `modules/region`
 waits its own `wait_time` (120 s by default) after creating the region's policy. If `terraform apply` still
 fails, run it again, or raise `wait_time`.
+
+Creating the integration fails with a `403` when the OCI audit-log integration is not enabled for the Lacework
+FortiCNAPP account, or when the API key has no permission to create integrations.
 
 <!-- BEGIN_TF_DOCS -->
 ## Requirements
@@ -162,7 +202,7 @@ fails, run it again, or raise `wait_time`.
 | Name | Version |
 |------|---------|
 | <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) | >= 1.4 |
-| <a name="requirement_lacework"></a> [lacework](#requirement\_lacework) | ~> 2.0 |
+| <a name="requirement_lacework"></a> [lacework](#requirement\_lacework) | ~> 2.9 |
 | <a name="requirement_oci"></a> [oci](#requirement\_oci) | >= 5.2.0 |
 | <a name="requirement_random"></a> [random](#requirement\_random) | >= 3.0 |
 | <a name="requirement_time"></a> [time](#requirement\_time) | ~> 0.9 |
@@ -171,7 +211,7 @@ fails, run it again, or raise `wait_time`.
 
 | Name | Version |
 |------|---------|
-| <a name="provider_lacework"></a> [lacework](#provider\_lacework) | ~> 2.0 |
+| <a name="provider_lacework"></a> [lacework](#provider\_lacework) | ~> 2.9 |
 | <a name="provider_oci"></a> [oci](#provider\_oci) | >= 5.2.0 |
 | <a name="provider_random"></a> [random](#provider\_random) | >= 3.0 |
 | <a name="provider_terraform"></a> [terraform](#provider\_terraform) | n/a |
@@ -187,6 +227,7 @@ fails, run it again, or raise `wait_time`.
 
 | Name | Type |
 |------|------|
+| [lacework_integration_oci_al_os.this](https://registry.terraform.io/providers/lacework/lacework/latest/docs/resources/integration_oci_al_os) | resource |
 | [oci_identity_compartment.audit](https://registry.terraform.io/providers/oracle/oci/latest/docs/resources/identity_compartment) | resource |
 | [oci_identity_policy.reader](https://registry.terraform.io/providers/oracle/oci/latest/docs/resources/identity_policy) | resource |
 | [oci_identity_policy.services](https://registry.terraform.io/providers/oracle/oci/latest/docs/resources/identity_policy) | resource |
@@ -195,15 +236,20 @@ fails, run it again, or raise `wait_time`.
 | [terraform_data.input_checks](https://registry.terraform.io/providers/hashicorp/terraform/latest/docs/resources/data) | resource |
 | [time_sleep.wait_time](https://registry.terraform.io/providers/hashicorp/time/latest/docs/resources/sleep) | resource |
 | [lacework_metric_module.lwmetrics](https://registry.terraform.io/providers/lacework/lacework/latest/docs/data-sources/metric_module) | data source |
+| [oci_identity_region_subscriptions.home](https://registry.terraform.io/providers/oracle/oci/latest/docs/data-sources/identity_region_subscriptions) | data source |
+| [oci_identity_tenancy.this](https://registry.terraform.io/providers/oracle/oci/latest/docs/data-sources/identity_tenancy) | data source |
 
 ## Inputs
 
 | Name | Description | Type | Default | Required |
 |------|-------------|------|---------|:--------:|
+| <a name="input_create_integration"></a> [create\_integration](#input\_create\_integration) | Create the Lacework FortiCNAPP integration. It is only created when `create_user` is true, because it signs in with the created user's key. Set to false to create the integration yourself from the outputs | `bool` | `true` | no |
 | <a name="input_create_tenancy_policy"></a> [create\_tenancy\_policy](#input\_create\_tenancy\_policy) | Create the root-compartment policy that grants `inspect tenancies`. Set to false when applying without rights on the tenancy root; the group then needs that statement from elsewhere to list regions | `bool` | `true` | no |
 | <a name="input_create_user"></a> [create\_user](#input\_create\_user) | Create a dedicated group, user and API signing key, the same way the OCI configuration integration does. Set to false to grant the permissions to `existing_group_id` instead; every user of that group then gets them | `bool` | `true` | no |
 | <a name="input_existing_group_id"></a> [existing\_group\_id](#input\_existing\_group\_id) | OCID of the existing group that gets the read permissions. Required when `create_user` is false | `string` | `""` | no |
 | <a name="input_freeform_tags"></a> [freeform\_tags](#input\_freeform\_tags) | Freeform tags for the compartment and IAM resources | `map(string)` | `{}` | no |
+| <a name="input_home_region_stream_ocid"></a> [home\_region\_stream\_ocid](#input\_home\_region\_stream\_ocid) | The `stream_ocid` output of the `modules/region` block of the tenancy's home region. Required when the integration is created: creating it checks that this stream exists, so the integration has to wait for it | `string` | `""` | no |
+| <a name="input_integration_name"></a> [integration\_name](#input\_integration\_name) | Name of the Lacework FortiCNAPP integration | `string` | `"TF OCI Audit Log"` | no |
 | <a name="input_parent_compartment_id"></a> [parent\_compartment\_id](#input\_parent\_compartment\_id) | OCID of the compartment under which the dedicated audit compartment is created. Defaults to the tenancy root | `string` | `""` | no |
 | <a name="input_resource_prefix"></a> [resource\_prefix](#input\_resource\_prefix) | Prefix of the shared resource name. A 6-character suffix is appended | `string` | `"lacework-oci-audit"` | no |
 | <a name="input_tenancy_id"></a> [tenancy\_id](#input\_tenancy\_id) | OCID of the tenancy whose audit log is collected | `string` | n/a | yes |
@@ -217,6 +263,7 @@ fails, run it again, or raise `wait_time`.
 | <a name="output_compartment_ocid"></a> [compartment\_ocid](#output\_compartment\_ocid) | OCID of the created audit compartment |
 | <a name="output_fingerprint"></a> [fingerprint](#output\_fingerprint) | Fingerprint of the created API signing key, null when `create_user` is false |
 | <a name="output_group_ocid"></a> [group\_ocid](#output\_group\_ocid) | OCID of the group that holds the integration's permissions |
+| <a name="output_integration_guid"></a> [integration\_guid](#output\_integration\_guid) | GUID of the created Lacework FortiCNAPP integration, null when it is not created |
 | <a name="output_private_key"></a> [private\_key](#output\_private\_key) | Private key (PEM) of the created API signing key, null when `create_user` is false |
 | <a name="output_resource_name"></a> [resource\_name](#output\_resource\_name) | Shared name of the bucket, stream, connector and events rule in every region |
 | <a name="output_tenancy_ocid"></a> [tenancy\_ocid](#output\_tenancy\_ocid) | OCID of the tenancy |

@@ -25,6 +25,24 @@ variable "existing_group_id" {
   description = "OCID of the existing group that gets the read permissions. Required when `create_user` is false"
 }
 
+variable "create_integration" {
+  type        = bool
+  default     = true
+  description = "Create the Lacework FortiCNAPP integration. It is only created when `create_user` is true, because it signs in with the created user's key. Set to false to create the integration yourself from the outputs"
+}
+
+variable "integration_name" {
+  type        = string
+  default     = "TF OCI Audit Log"
+  description = "Name of the Lacework FortiCNAPP integration"
+}
+
+variable "home_region_stream_ocid" {
+  type        = string
+  default     = ""
+  description = "The `stream_ocid` output of the `modules/region` block of the tenancy's home region. Required when the integration is created: creating it checks that this stream exists, so the integration has to wait for it"
+}
+
 variable "parent_compartment_id" {
   type        = string
   default     = ""
