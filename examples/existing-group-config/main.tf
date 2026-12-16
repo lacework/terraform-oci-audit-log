@@ -1,6 +1,8 @@
 # Grants the permissions to a group that already exists instead of creating a
 # user, group and key, and puts the audit compartment under an existing
-# compartment instead of the tenancy root.
+# compartment instead of the tenancy root. Without a created user the module
+# does not create the Lacework FortiCNAPP integration; see the README for the
+# resource to create it with.
 module "lacework_oci_audit_log" {
   source                = "../.."
   tenancy_id            = var.tenancy_ocid

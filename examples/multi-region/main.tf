@@ -36,6 +36,9 @@ module "lacework_oci_audit_log" {
 
   tenancy_id = var.tenancy_ocid
   user_email = var.user_email
+
+  # The integration is created after the home region's stream.
+  home_region_stream_ocid = module.us_ashburn_1.stream_ocid
 }
 
 # One block per region. To add a region: add a provider alias for it and copy

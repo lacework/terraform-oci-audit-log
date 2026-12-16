@@ -36,3 +36,8 @@ output "private_key" {
   description = "Private key (PEM) of the created API signing key, null when `create_user` is false"
   sensitive   = true
 }
+
+output "integration_guid" {
+  value       = local.create_integration ? lacework_integration_oci_al_os.this[0].intg_guid : null
+  description = "GUID of the created Lacework FortiCNAPP integration, null when it is not created"
+}

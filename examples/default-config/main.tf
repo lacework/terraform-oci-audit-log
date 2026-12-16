@@ -4,6 +4,9 @@ module "lacework_oci_audit_log" {
   source     = "../.."
   tenancy_id = var.tenancy_ocid
   user_email = var.user_email
+
+  # The integration is created after the home region's stream.
+  home_region_stream_ocid = module.lacework_oci_audit_log_region.stream_ocid
 }
 
 # The home region is also the only region, so one provider serves both.

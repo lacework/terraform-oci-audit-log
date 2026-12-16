@@ -4,7 +4,7 @@ terraform {
   required_providers {
     lacework = {
       source  = "lacework/lacework"
-      version = "~> 2.0"
+      version = "~> 2.9"
     }
     oci = {
       source  = "oracle/oci"
